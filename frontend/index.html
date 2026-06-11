@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Assistant Aquaculture — agri4.o</title>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@300;400;600;700&family=Playfair+Display:ital@1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<header>
+  <div class="logo-circle" style="overflow:hidden;padding:0;">
+    <img src="images/poisson1.jpg" alt="AquaBot logo" style="width:100%;height:100%;object-fit:cover;border-radius:12px;">
+  </div>
+  <div class="header-info">
+    <h1>Assistant Aquaculture — agri4.o</h1>
+    <p>Surveillance IoT en temps réel</p>
+  </div>
+
+  <div class="header-actions">
+    <div id="status-badge" class="status-badge hidden">
+      <div class="dot-live"></div>
+      <span id="status-text">Connecté</span>
+    </div>
+
+    <button class="btn-rapport" id="btn-rapport" onclick="genererRapportPDF()" disabled>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+      Rapport PDF
+    </button>
+
+    <button class="btn-export" onclick="openExportModal()" title="Exporter les données" aria-label="Exporter les données">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="7 10 12 15 17 10"/>
+        <line x1="12" y1="15" x2="12" y2="3"/>
+      </svg>
+      <span>Exporter les données</span>
+    </button>
+  </div>
+</header>
+
+<div class="app-layout">
+
+  <!-- Sidebar historique -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="sidebar-title">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        Historique
+      </div>
+      <button class="btn-new-chat" onclick="newConversation()">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        Nouvelle conversation
+      </button>
+    </div>
+    <div class="history-list" id="history-list">
+      <div class="history-empty" id="history-empty">Aucune conversation<br>pour le moment</div>
+    </div>
+  </aside>
+
+  <!-- Contenu principal -->
+  <div class="main-content">
+
+    <!-- Config panel -->
+    <div class="config-panel" style="display:none;">
+      <h2>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14M4.93 4.93a10 10 0 0 0 0 14.14"/>
+          <path d="M12 2v2M12 20v2M2 12h2M20 12h2"/>
+        </svg>
+        Configuration backend
+      </h2>
+      <div class="config-row">
+        <div class="config-field">
+          <label>URL du backend</label>
+          <input type="text" id="backend-url" value="http://localhost:3001" placeholder="http://localhost:3001">
+        </div>
+        <button class="btn-connect" onclick="testConnection()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+          </svg>
+          Tester la connexion
+        </button>
+      </div>
+      <div id="db-info" style="margin-top:10px;font-size:0.78rem;color:var(--gray-600);display:none"></div>
+    </div>
+
+    <!-- Chat container -->
+    <div class="chat-container">
+      <div class="messages" id="messages"></div>
+
+      <!-- Bandeau animé AquaBot réfléchit -->
+      <div class="thinking-bar" id="thinking-bar">
+        <div class="thinking-wave" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+        AquaBot réfléchit…
+      </div>
+
+      <div class="suggestions" id="suggestions-bar">
+        <button class="suggestion-chip" onclick="sendQuick('Quel est l\'état général des bassins ?')">État des bassins</button>
+        <button class="suggestion-chip" onclick="sendQuick('Y a-t-il des alertes ou anomalies ?')">Alertes du jour</button>
+        <button class="suggestion-chip" onclick="sendQuick('Quelles espèces sont présentes et en quelle quantité ?')">Espèces présentes</button>
+        <button class="suggestion-chip" onclick="sendQuick('Donnez-moi les paramètres de température par bassin')">Températures</button>
+        <button class="suggestion-chip" onclick="sendQuick('Quel bassin nécessite une attention particulière ?')">Priorités</button>
+      </div>
+
+      <div class="input-bar">
+        <textarea id="user-input" rows="1"
+          placeholder="Posez votre question sur les bassins..."
+          onkeydown="handleKey(event)"
+          oninput="autoResize(this)"></textarea>
+        <button id="send-btn" onclick="sendMessage()" aria-label="Envoyer">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="22" y1="2" x2="11" y2="13"/>
+            <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+  </div><!-- /main-content -->
+</div><!-- /app-layout -->
+
+<!-- Zone impression PDF -->
+<div id="print-report"></div>
+
+<!-- ─── Modal Export Données ─────────────────────────────── -->
+<div id="export-modal" class="export-overlay" onclick="if(event.target===this)closeExportModal()">
+  <div class="export-modal">
+
+    <div class="export-modal-header">
+      <div class="export-modal-title">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Exporter les données
+      </div>
+      <button class="export-modal-close" onclick="closeExportModal()" aria-label="Fermer">&times;</button>
+    </div>
+
+    <!-- Format -->
+    <div class="export-section">
+      <div class="export-section-label">Format d'export</div>
+      <div class="export-format-row">
+        <button class="format-btn active" data-fmt="csv" onclick="selectFormat(this,'csv')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          CSV
+        </button>
+        <button class="format-btn" data-fmt="xlsx" onclick="selectFormat(this,'xlsx')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+          XLSX
+        </button>
+        <button class="format-btn" data-fmt="json" onclick="selectFormat(this,'json')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          JSON
+        </button>
+        <button class="format-btn" data-fmt="pdf" onclick="selectFormat(this,'pdf')">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          PDF
+        </button>
+      </div>
+    </div>
+
+    <!-- Période -->
+    <div class="export-section">
+      <div class="export-section-label">Période</div>
+      <div class="date-mode-row">
+        <button class="date-mode-btn active" data-mode="day" onclick="setDateMode('day')">Un jour</button>
+        <button class="date-mode-btn" data-mode="range" onclick="setDateMode('range')">Plage de dates</button>
+        <button class="date-mode-btn" data-mode="month" onclick="setDateMode('month')">Mois complet</button>
+      </div>
+
+      <!-- Jour unique -->
+      <div id="date-single-row" class="date-inputs-row" style="display:flex;">
+        <div class="date-field">
+          <label>Date</label>
+          <input type="date" id="export-date-start" oninput="document.getElementById('export-date-end').value=this.value;updateExportPreview()">
+        </div>
+      </div>
+
+      <!-- Plage de dates -->
+      <div id="date-range-row" class="date-inputs-row" style="display:none;">
+        <div class="date-field">
+          <label>Du</label>
+          <input type="date" id="export-date-start-range" oninput="document.getElementById('export-date-start').value=this.value;updateExportPreview()">
+        </div>
+        <div class="date-sep">→</div>
+        <div class="date-field">
+          <label>Au</label>
+          <input type="date" id="export-date-end" oninput="updateExportPreview()">
+        </div>
+      </div>
+
+      <!-- Mois -->
+      <div id="date-month-row" class="date-inputs-row" style="display:none;">
+        <div class="date-field">
+          <label>Mois</label>
+          <input type="month" id="export-month" oninput="onMonthChange()">
+        </div>
+      </div>
+    </div>
+
+    <!-- Bassins -->
+    <div class="export-section">
+      <div class="export-section-label">Bassins</div>
+      <div id="bassins-checkboxes" class="bassins-grid">
+        <label class="export-check-label">
+          <input type="checkbox" checked disabled> <span style="color:var(--gray-400);font-style:italic;">Chargement...</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Aperçu -->
+    <div class="export-preview">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      <span id="export-preview-text">Sélectionnez les options...</span>
+    </div>
+
+    <!-- Actions -->
+    <div class="export-modal-footer">
+      <button class="export-cancel-btn" onclick="closeExportModal()">Annuler</button>
+      <button class="export-do-btn" id="export-do-btn" onclick="doExport()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Télécharger
+      </button>
+    </div>
+
+  </div>
+</div>
+
+<!-- ─── Scripts — ordre important ──────────────────────── -->
+<!-- 1. Librairies externes -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
+<!-- 2. Variables globales -->
+<script src="config/config.js"></script>
+
+<!-- 3. Modules (pas de dépendances entre eux sauf config) -->
+<script src="js/connection.js"></script>
+<script src="js/chat.js"></script>
+<script src="js/history.js"></script>
+<script src="js/pdf.js"></script>
+
+<script src="js/export.js"></script>
+
+<!-- 4. Initialisation (en dernier) -->
+<script src="js/main.js"></script>
+
+<!-- ── Animations avatar & thinking bar ──────────────────── -->
+<script>
+(function () {
+
+  function getBotAvatar() {
+    const rows = document.querySelectorAll('.msg-row.bot .avatar.bot');
+    return rows[rows.length - 1] || null;
+  }
+
+  function showThinking() {
+    const bar = document.getElementById('thinking-bar');
+    if (bar) bar.classList.add('visible');
+    const av = getBotAvatar();
+    if (av) {
+      av.classList.remove('answered');
+      av.classList.add('thinking');
+    }
+  }
+
+  function hideThinking() {
+    const bar = document.getElementById('thinking-bar');
+    if (bar) bar.classList.remove('visible');
+    const av = getBotAvatar();
+    if (av) {
+      av.classList.remove('thinking');
+      av.classList.remove('answered');
+      void av.offsetWidth;
+      av.classList.add('answered');
+      setTimeout(() => av.classList.remove('answered'), 700);
+    }
+  }
+
+  const msgContainer = document.getElementById('messages');
+  if (msgContainer) {
+    const observer = new MutationObserver(function (mutations) {
+      mutations.forEach(function (m) {
+        m.addedNodes.forEach(function (node) {
+          if (!(node instanceof HTMLElement)) return;
+          if (node.classList.contains('msg-row') &&
+              node.classList.contains('bot') &&
+              node.querySelector('.typing-dots')) {
+            showThinking();
+          }
+          if (node.classList.contains('msg-row') &&
+              node.classList.contains('bot') &&
+              !node.querySelector('.typing-dots')) {
+            hideThinking();
+          }
+        });
+        m.removedNodes.forEach(function (node) {
+          if (node instanceof HTMLElement &&
+              node.classList &&
+              node.classList.contains('msg-row') &&
+              node.querySelector && node.querySelector('.typing-dots')) {
+            hideThinking();
+          }
+        });
+      });
+    });
+    observer.observe(msgContainer, { childList: true, subtree: false });
+  }
+
+})();
+</script>
+
+</body>
+</html>
