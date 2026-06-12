@@ -1,22 +1,27 @@
 // ─── Variables export ─────────────────────────────────────
-var exportFormat = 'csv';
+var exportFormat   = 'csv';
 var exportDateMode = 'day';
+var _fermesData    = [];   // [{ id, name, tanks: [{id, name}] }]
 
 // ─── Ouvrir / Fermer le modal ─────────────────────────────
 function openExportModal() {
   const modal = document.getElementById('export-modal');
   modal.classList.add('open');
 
-  // Initialiser la date d'aujourd'hui
   const today = new Date().toISOString().split('T')[0];
   const startInput = document.getElementById('export-date-start');
   if (startInput && !startInput.value) startInput.value = today;
-
-  // Synchroniser export-date-end avec aujourd'hui aussi
   const endInput = document.getElementById('export-date-end');
   if (endInput && !endInput.value) endInput.value = today;
 
-  loadBassins();
+  // Reset
+  const fermeSelect = document.getElementById('ferme-select');
+  if (fermeSelect) fermeSelect.value = '';
+  const searchInput = document.getElementById('bassin-search');
+  if (searchInput) searchInput.value = '';
+  document.getElementById('bassins-section').style.display = 'none';
+
+  loadFermes();
   updateExportPreview();
 }
 
@@ -49,39 +54,93 @@ function onMonthChange() {
   const val = document.getElementById('export-month').value;
   if (!val) return;
   const [y, m] = val.split('-');
-  const first = `${y}-${m}-01`;
-  const last  = new Date(y, m, 0).toISOString().split('T')[0];
+  const first  = `${y}-${m}-01`;
+  const last   = new Date(y, m, 0).toISOString().split('T')[0];
   document.getElementById('export-date-start').value = first;
   document.getElementById('export-date-end').value   = last;
   updateExportPreview();
 }
 
-// ─── Charger les bassins ──────────────────────────────────
-async function loadBassins() {
-  const container = document.getElementById('bassins-checkboxes');
-  try {
-    const res  = await fetch(`${backendUrl}/api/status`);
-    const data = await res.json();
-    const nb   = data.bassins_count || 5;
+// ─── Charger les fermes ───────────────────────────────────
+async function loadFermes() {
+  const fermeSelect = document.getElementById('ferme-select');
+  fermeSelect.innerHTML = '<option value="">Chargement…</option>';
+  fermeSelect.disabled  = true;
 
-    container.innerHTML = '';
-    for (let i = 1; i <= nb; i++) {
-      const lbl = document.createElement('label');
-      lbl.className = 'export-check-label';
-      lbl.innerHTML = `<input type="checkbox" value="BASIN_${i}"> BASIN_${i}`;
-      lbl.querySelector('input').addEventListener('change', updateExportPreview);
-      container.appendChild(lbl);
-    }
-  } catch {
-    container.innerHTML = '';
-    for (let i = 1; i <= 5; i++) {
-      const lbl = document.createElement('label');
-      lbl.className = 'export-check-label';
-      lbl.innerHTML = `<input type="checkbox" value="BASIN_${i}"> BASIN_${i}`;
-      lbl.querySelector('input').addEventListener('change', updateExportPreview);
-      container.appendChild(lbl);
-    }
+  try {
+    const res  = await fetch(`${backendUrl}/api/export/fermes`);
+    _fermesData = await res.json();
+
+    fermeSelect.innerHTML = '<option value="">-- Choisir une ferme --</option>';
+    _fermesData.forEach(f => {
+      const opt = document.createElement('option');
+      opt.value       = f.id;
+      opt.textContent = f.name + (f.location ? ` (${f.location})` : '');
+      fermeSelect.appendChild(opt);
+    });
+    fermeSelect.disabled = false;
+
+  } catch (e) {
+    fermeSelect.innerHTML = '<option value="">Erreur chargement fermes</option>';
+    console.warn('Erreur fermes:', e.message);
   }
+}
+
+// ─── Quand le fermier choisit une ferme ───────────────────
+function onFermeChange() {
+  const fermeId = document.getElementById('ferme-select').value;
+  const section = document.getElementById('bassins-section');
+  const searchInput = document.getElementById('bassin-search');
+
+  if (!fermeId) {
+    section.style.display = 'none';
+    updateExportPreview();
+    return;
+  }
+
+  const ferme = _fermesData.find(f => f.id === fermeId);
+  const tanks = ferme ? ferme.tanks : [];
+
+  // Réinitialiser la recherche
+  if (searchInput) searchInput.value = '';
+  section.style.display = 'block';
+
+  window._currentTanks = tanks;
+  renderBassinsCheckboxes(tanks);
+}
+
+// ─── Recherche bassins ────────────────────────────────────
+function filterBassins(query) {
+  const tanks = window._currentTanks || [];
+  const q     = query.toLowerCase().trim();
+  const filtered = q
+    ? tanks.filter(t =>
+        (t.name || '').toLowerCase().includes(q) ||
+        (t.id   || '').toLowerCase().includes(q)
+      )
+    : tanks;
+  renderBassinsCheckboxes(filtered);
+}
+
+// ─── Afficher les checkboxes bassins ─────────────────────
+function renderBassinsCheckboxes(tanks) {
+  const container = document.getElementById('bassins-checkboxes');
+  container.innerHTML = '';
+
+  if (!tanks || tanks.length === 0) {
+    container.innerHTML = '<span style="color:var(--muted);font-size:0.85em">Aucun bassin trouvé</span>';
+    updateExportPreview();
+    return;
+  }
+
+  tanks.forEach(tank => {
+    const lbl = document.createElement('label');
+    lbl.className = 'export-check-label';
+    lbl.innerHTML = `<input type="checkbox" value="${tank.id}"> ${tank.name || tank.id}`;
+    lbl.querySelector('input').addEventListener('change', updateExportPreview);
+    container.appendChild(lbl);
+  });
+
   updateExportPreview();
 }
 
@@ -91,9 +150,10 @@ function updateExportPreview() {
   const dateStart = document.getElementById('export-date-start')?.value || '';
   const dateEnd   = document.getElementById('export-date-end')?.value   || dateStart;
   const preview   = document.getElementById('export-preview-text');
+  const fermeId   = document.getElementById('ferme-select')?.value || '';
 
-  if (!dateStart || selected.length === 0) {
-    preview.textContent = 'Sélectionnez une date et au moins un bassin.';
+  if (!fermeId || !dateStart || selected.length === 0) {
+    preview.textContent = 'Sélectionnez une ferme, une date et au moins un bassin.';
     return;
   }
 
@@ -106,27 +166,31 @@ function updateExportPreview() {
 // ─── Télécharger ──────────────────────────────────────────
 async function doExport() {
   const dateStart = document.getElementById('export-date-start')?.value;
-  // Pour "un jour" : dateEnd = dateStart. Pour range/month : lire export-date-end
-  const dateEnd = exportDateMode === 'day'
+  const dateEnd   = exportDateMode === 'day'
     ? dateStart
     : (document.getElementById('export-date-end')?.value || dateStart);
 
   const bassins = [...document.querySelectorAll('#bassins-checkboxes input:checked')].map(i => i.value);
+  const fermeId = document.getElementById('ferme-select')?.value;
 
+  if (!fermeId) {
+    showToast('Sélectionnez une ferme', 'error');
+    return;
+  }
   if (!dateStart || bassins.length === 0) {
     showToast('Sélectionnez une date et au moins un bassin', 'error');
     return;
   }
 
   const btn = document.getElementById('export-do-btn');
-  btn.disabled = true;
+  btn.disabled    = true;
   btn.textContent = 'Export en cours…';
 
   try {
     const res = await fetch(`${backendUrl}/api/export`, {
-      method: 'POST',
+      method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ format: exportFormat, dateStart, dateEnd, bassins })
+      body:    JSON.stringify({ format: exportFormat, dateStart, dateEnd, bassins })
     });
 
     if (!res.ok) {

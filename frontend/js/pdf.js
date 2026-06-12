@@ -68,28 +68,43 @@ async function genererRapportPDF() {
   showToast('Génération du rapport...', '');
 
   try {
-    const dataRes    = await fetch(backendUrl + '/api/data');
-    const dataJson   = await dataRes.json();
-    const bassins    = dataJson.bassins  || [];
-    const especesMap = dataJson.especes  || [];
+    const dataRes  = await fetch(backendUrl + '/api/data');
+    const dataJson = await dataRes.json();
 
+    // ── Clés correctes de l'API ──
+    const tanks      = dataJson.tanks   || [];
+    const poissonsMap = dataJson.poissons || {};
+
+    // Construire derniere à partir des tanks réels
     const derniere = {};
-    bassins.forEach(r => { derniere[String(r.bassin_id || 'X')] = r; });
+    tanks.forEach(tank => {
+      const poisson = tank.fishIds?.length > 0 ? poissonsMap[tank.fishIds[0]] : null;
+      derniere[tank.id] = {
+        ...tank,
+        espece:   poisson ? (poisson.species || poisson.name) : 'Non assignée',
+        _poisson: poisson
+      };
+    });
+
+    // Espèces uniques
+    const especes = [...new Set(
+      Object.values(poissonsMap).map(p => p.species || p.name).filter(Boolean)
+    )];
 
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const W = 210, H = 297;
-    const C_BLEU  = [46, 110, 158];
-    const C_TEAL  = [91, 184, 168];
-    const C_GRIS  = [58, 74, 86];
+    const C_BLEU   = [46, 110, 158];
+    const C_TEAL   = [91, 184, 168];
+    const C_GRIS   = [58, 74, 86];
     const C_GRIS_L = [238, 241, 244];
-    const C_ROUGE = [224, 82, 82];
-    const C_VERT  = [82, 168, 124];
-    const C_BLANC = [255, 255, 255];
-    const C_BG    = [248, 250, 252];
+    const C_ROUGE  = [224, 82, 82];
+    const C_VERT   = [82, 168, 124];
+    const C_BLANC  = [255, 255, 255];
+    const C_BG     = [248, 250, 252];
 
-    const now     = new Date();
-    const dateStr = now.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' });
+    const now      = new Date();
+    const dateStr  = now.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' });
     const heureStr = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 
     function pageHeader(doc, titre) {
@@ -107,7 +122,7 @@ async function genererRapportPDF() {
       doc.text('Page ' + page + ' / ' + total, W - 20, H - 5, { align: 'right' });
     }
 
-    // PAGE 1 : Couverture
+    // ── PAGE 1 : Couverture ──
     doc.setFillColor(...C_BLEU); doc.rect(0, 0, W, 72, 'F');
     doc.setFillColor(...C_TEAL); doc.rect(0, 70, W, 3, 'F');
     doc.setFont('helvetica', 'bold'); doc.setFontSize(24); doc.setTextColor(...C_BLANC);
@@ -118,21 +133,20 @@ async function genererRapportPDF() {
     doc.text('Genere le ' + dateStr + ' a ' + heureStr, W / 2, 58, { align: 'center' });
     doc.setFillColor(...C_BLANC); doc.rect(0, 73, W, H - 73, 'F');
 
-    const nbBassins = Object.keys(derniere).length;
-    const especes   = [...new Set(bassins.map(r => r.espece).filter(Boolean))];
-    const metrics   = [
+    const nbBassins = tanks.length;
+    const metrics = [
       { label: 'Bassins surveilles', val: String(nbBassins) },
       { label: 'Especes',            val: String(especes.length) },
-      { label: 'Mesures totales',    val: String(bassins.length) }
+      { label: 'Mesures totales',    val: String(tanks.length) }
     ];
     const mW = 40, mH = 30, mGap = 4;
     let mx = (W - (metrics.length * mW + (metrics.length - 1) * mGap)) / 2;
     metrics.forEach(m => {
-      doc.setFillColor(m.alert ? 253 : 248, m.alert ? 240 : 250, m.alert ? 240 : 252);
+      doc.setFillColor(248, 250, 252);
       doc.setLineWidth(0.6);
       doc.roundedRect(mx, 85, mW, mH, 3, 3, 'FD');
       doc.setFont('helvetica', 'bold'); doc.setFontSize(20);
-      doc.setTextColor(...(m.alert ? C_ROUGE : C_BLEU));
+      doc.setTextColor(...C_BLEU);
       doc.text(m.val, mx + mW / 2, 101, { align: 'center' });
       doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...C_GRIS);
       doc.text(m.label, mx + mW / 2, 109, { align: 'center' });
@@ -155,68 +169,91 @@ async function genererRapportPDF() {
     doc.text('Agri4.0 — Systeme de surveillance aquacole IoT', 20, H - 7);
     doc.text('Confidentiel — Usage interne uniquement', W - 20, H - 7, { align: 'right' });
 
-    // PAGE 2 : État des bassins
+    // ── PAGE 2 : État des bassins ──
     doc.addPage();
     pageHeader(doc, 'ETAT ACTUEL DES BASSINS');
     let y = 26;
 
-    Object.entries(derniere).forEach(([id, m]) => {
+    Object.entries(derniere).forEach(([id, tank]) => {
       if (y > H - 70) { doc.addPage(); pageHeader(doc, 'ETAT DES BASSINS (suite)'); y = 26; }
-      const seuils = especesMap[m.espece] || {};
 
-      function status(val, mn, mx) {
-        if (val === undefined || val === '') return null;
+      const poisson = tank._poisson;
+
+      // En-tête bassin
+      doc.setFillColor(...C_BLEU);
+      doc.roundedRect(14, y, W - 28, 10, 2, 2, 'F');
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...C_BLANC);
+      doc.text(
+        'Bassin ' + (tank.name || id) +
+        '   |   ' + (tank.espece || '-') +
+        '   |   Volume : ' + (tank.volume || '-') + ' L',
+        20, y + 7
+      );
+      y += 13;
+
+      // Paramètres capteurs dynamiques (tout ce qui est dans le tank sauf les champs meta)
+      const ignoredKeys = ['id', 'name', 'fishIds', 'farmId', 'espece', '_poisson', 'mode', 'score', 'location', 'volume'];
+      const capteurs = Object.entries(tank).filter(([k]) => !ignoredKeys.includes(k));
+
+      // Seuils espèce si disponibles
+      function statusVal(val, mn, mx) {
+        if (val === undefined || val === '' || val === null) return null;
         if (mn !== undefined && val < mn) return 'bas';
         if (mx !== undefined && val > mx) return 'eleve';
         return 'ok';
       }
 
-      doc.setFillColor(...C_BLEU);
-      doc.roundedRect(14, y, W - 28, 10, 2, 2, 'F');
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...C_BLANC);
-      doc.text('Bassin ' + id + '   |   ' + (m.espece || '-') + '   |   ' + (m.type_eau || '-') + '   |   Volume : ' + (m.volume_L || '-') + ' L', 20, y + 7);
-      doc.setFontSize(8);
-      doc.text((m.date || '') + ' ' + (m.heure || ''), W - 20, y + 7, { align: 'right' });
-      y += 13;
+      // Construire les lignes avec les données capteurs réelles
+      const rows = capteurs.map(([param, val]) => {
+        const valStr = (val !== undefined && val !== null) ? String(val) : 'N/A';
 
-      const params = [
-        ['Temperature',    m.temperature_C,      seuils.temp_min,        seuils.temp_max,        'C'],
-        ['Oxygene dissous',m.oxygene_dissous_mgL, seuils.oxygene_min,     seuils.oxygene_max,     'mg/L'],
-        ['pH',             m.ph,                  seuils.ph_min,          seuils.ph_max,          ''],
-        ['Salinite',       m.salinite_ppt,        seuils.salinite_min,    seuils.salinite_max,    'ppt'],
-        ['Turbidite',      m.turbidite_NTU,       seuils.turbidite_min,   seuils.turbidite_max,   'NTU'],
-        ['Conductivite',   m.conductivite_mScm,   seuils.conductivite_min,seuils.conductivite_max,'mS/cm'],
-        ['Lumiere',        m.lumiere_lux,         seuils.lumiere_min,     seuils.lumiere_max,     'lux']
-      ];
-
-      const rows = params.map(([label, val, mn, mx2, unite]) => {
-        const st     = status(val, mn, mx2);
-        const valStr = (val !== undefined && val !== '') ? val + (unite ? ' ' + unite : '') : 'N/A';
-        const rangeStr = (mn !== undefined && mx2 !== undefined) ? mn + ' - ' + mx2 + (unite ? ' ' + unite : '') : '-';
-        const stStr  = st === 'ok' ? 'Normal' : st === 'bas' ? 'Trop bas' : st === 'eleve' ? 'Trop eleve' : '-';
-        return [label, valStr, rangeStr, stStr];
-      });
-
-      doc.autoTable({
-        head: [['Parametre', 'Valeur mesuree', 'Plage optimale', 'Statut']],
-        body: rows,
-        startY: y,
-        margin: { left: 14, right: 14 },
-        styles: { font: 'helvetica', fontSize: 8, cellPadding: 2.5, lineColor: [220, 228, 235], lineWidth: 0.3 },
-        headStyles: { fillColor: C_GRIS_L, textColor: C_GRIS, fontStyle: 'bold', fontSize: 7.5 },
-        columnStyles: { 0:{cellWidth:52}, 1:{cellWidth:40,halign:'center'}, 2:{cellWidth:50,halign:'center'}, 3:{cellWidth:28,halign:'center',fontStyle:'bold'} },
-        alternateRowStyles: { fillColor: C_BG },
-        didParseCell(data) {
-          if (data.column.index === 3 && data.section === 'body') {
-            const v = data.cell.raw;
-            if (v === 'Normal')                          data.cell.styles.textColor = C_VERT;
-            else if (v === 'Trop bas' || v === 'Trop eleve') data.cell.styles.textColor = C_ROUGE;
-          }
+        // Seuils depuis l'espèce si disponibles
+        let minVal, maxVal;
+        if (poisson) {
+          if (param.toLowerCase().includes('temp'))      { minVal = poisson.minTemperature; maxVal = poisson.maxTemperature; }
+          else if (param.toLowerCase().includes('ph'))   { minVal = poisson.minPh;          maxVal = poisson.maxPh; }
+          else if (param.toLowerCase().includes('oxyg') || param.toLowerCase().includes('oxygen')) { minVal = poisson.minOxygen; maxVal = poisson.maxOxygen; }
         }
+
+        const rangeStr = (minVal !== undefined && maxVal !== undefined) ? `${minVal} - ${maxVal}` : '-';
+        const st = statusVal(parseFloat(val), minVal, maxVal);
+        const stStr = st === 'ok' ? 'Normal' : st === 'bas' ? 'Trop bas' : st === 'eleve' ? 'Trop eleve' : '-';
+
+        return [param, valStr, rangeStr, stStr];
       });
-      y = doc.lastAutoTable.finalY + 10;
+
+      if (rows.length > 0) {
+        doc.autoTable({
+          head: [['Parametre', 'Valeur mesuree', 'Plage optimale', 'Statut']],
+          body: rows,
+          startY: y,
+          margin: { left: 14, right: 14 },
+          styles: { font: 'helvetica', fontSize: 8, cellPadding: 2.5, lineColor: [220, 228, 235], lineWidth: 0.3 },
+          headStyles: { fillColor: C_GRIS_L, textColor: C_GRIS, fontStyle: 'bold', fontSize: 7.5 },
+          columnStyles: {
+            0: { cellWidth: 52 },
+            1: { cellWidth: 40, halign: 'center' },
+            2: { cellWidth: 50, halign: 'center' },
+            3: { cellWidth: 28, halign: 'center', fontStyle: 'bold' }
+          },
+          alternateRowStyles: { fillColor: C_BG },
+          didParseCell(data) {
+            if (data.column.index === 3 && data.section === 'body') {
+              const v = data.cell.raw;
+              if (v === 'Normal')                              data.cell.styles.textColor = C_VERT;
+              else if (v === 'Trop bas' || v === 'Trop eleve') data.cell.styles.textColor = C_ROUGE;
+            }
+          }
+        });
+        y = doc.lastAutoTable.finalY + 10;
+      } else {
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...C_GRIS);
+        doc.text('Aucune mesure capteur disponible.', 20, y + 6);
+        y += 14;
+      }
     });
 
+    // Footers sur toutes les pages
     const total = doc.getNumberOfPages();
     for (let i = 1; i <= total; i++) { doc.setPage(i); pageFooter(doc, i, total); }
 
