@@ -1,7 +1,3 @@
-// Connexion toujours active (backend fixe)
-var isConnected = true;
-var backendUrl = "http://localhost:3001";
-
 // ─── Helpers ──────────────────────────────────────────────
 function nowTime() {
   return new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
