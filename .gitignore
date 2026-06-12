@@ -8,12 +8,6 @@ frontend/node_modules/
 .env.local
 .env.*.local
 
-# Docker
-.dockerignore
-docker-compose.yml
-backend/docker-compose.yml
-Dockerfile
-
 # Logs
 logs/
 *.log

@@ -1,0 +1,15 @@
+version: '3.8'
+
+services:
+  aquabot:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: aquabot-container
+    ports:
+      - "3007:3007"
+    environment:
+      - PORT=3007
+      - GROQ_API_KEY=${GROQ_API_KEY}
+      - GROQ_MODEL=${GROQ_MODEL:-qwen-qwq-32b}
+    restart: unless-stopped
