@@ -87,15 +87,6 @@ router.post('/', async (req, res) => {
 
     const filename = `aqua4_export_${dateStart}`;
 
-    if (format === 'csv') {
-      const headers = Object.keys(filtered[0]).join(',');
-      const rows    = filtered.map(r =>
-        Object.values(r).map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')
-      );
-      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', `attachment; filename="${filename}.csv"`);
-      return res.send('\uFEFF' + [headers, ...rows].join('\n'));
-    }
 
     if (format === 'json') {
       res.setHeader('Content-Type', 'application/json');
