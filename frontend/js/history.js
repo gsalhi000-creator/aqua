@@ -1,25 +1,52 @@
-// ─── Historique des conversations ─────────────────────────
-var conversations  = [];
-var currentConvId  = null;
+// ─── Historique des conversations (PostgreSQL) ─────────────
+var conversations = [];
+var currentConvId = null;
+const API = '/api/conversations';
 
-// Chargement depuis localStorage au démarrage
-try { conversations = JSON.parse(localStorage.getItem('agri4_convs') || '[]'); } catch(e) {}
-
-function saveConvs() {
-  try { localStorage.setItem('agri4_convs', JSON.stringify(conversations)); } catch(e) {}
+// ─── Chargement depuis le backend ─────────────────────────
+async function loadConvsFromDB() {
+  try {
+    const res  = await fetch(API);
+    conversations = await res.json();
+    renderHistory();
+  } catch(e) {
+    console.error('Erreur chargement conversations :', e);
+  }
 }
 
+async function saveConvToDB(conv) {
+  try {
+    await fetch(API, {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify(conv),
+    });
+  } catch(e) {
+    console.error('Erreur sauvegarde conversation :', e);
+  }
+}
+
+async function deleteConvFromDB(id) {
+  try {
+    await fetch(`${API}/${id}`, { method: 'DELETE' });
+  } catch(e) {
+    console.error('Erreur suppression conversation :', e);
+  }
+}
+
+// ─── Gestion des conversations ─────────────────────────────
 function getOrCreateConv() {
   if (!currentConvId) {
     currentConvId = Date.now().toString();
-    conversations.unshift({
-      id: currentConvId,
-      title: 'Nouvelle conversation',
-      time: new Date().toISOString(),
+    const newConv = {
+      id:       currentConvId,
+      title:    'Nouvelle conversation',
+      time:     new Date().toISOString(),
       messages: [],
-      history: []
-    });
-    saveConvs();
+      history:  [],
+    };
+    conversations.unshift(newConv);
+    saveConvToDB(newConv);
     renderHistory();
   }
   return conversations.find(c => c.id === currentConvId);
@@ -33,7 +60,7 @@ function setConvTitle(text) {
   const conv = currentConv();
   if (conv && conv.title === 'Nouvelle conversation') {
     conv.title = text.length > 35 ? text.slice(0, 35) + '...' : text;
-    saveConvs();
+    saveConvToDB(conv);
     renderHistory();
   }
 }
@@ -47,13 +74,15 @@ function showGreeting() {
     Comment puis-je vous aider aujourd'hui ? Vous pouvez me poser des questions sur vos bassins,
     les anomalies détectées, ou les conditions de vos espèces.
   `;
-  // Appel direct à l'original pour ne pas sauvegarder le message de salutation dans l'historique IA
   _origAddMsg('bot', greetHtml);
 }
 
 function newConversation() {
   const conv = currentConv();
-  if (conv) { conv.history = [...chatHistory]; saveConvs(); }
+  if (conv) {
+    conv.history = [...chatHistory];
+    saveConvToDB(conv);
+  }
   currentConvId = null;
   chatHistory   = [];
   msgTimestamps = [];
@@ -65,7 +94,10 @@ function newConversation() {
 
 function loadConv(id) {
   const conv = currentConv();
-  if (conv) { conv.history = [...chatHistory]; saveConvs(); }
+  if (conv) {
+    conv.history = [...chatHistory];
+    saveConvToDB(conv);
+  }
 
   const target = conversations.find(c => c.id === id);
   if (!target) return;
@@ -91,10 +123,10 @@ function loadConv(id) {
   renderHistory();
 }
 
-function deleteConv(id, e) {
+async function deleteConv(id, e) {
   e.stopPropagation();
+  await deleteConvFromDB(id);
   conversations = conversations.filter(c => c.id !== id);
-  saveConvs();
   if (currentConvId === id) {
     currentConvId = null;
     chatHistory   = [];
@@ -149,7 +181,6 @@ function renderHistory() {
 }
 
 // ─── Patch addMsg → sauvegarde dans la conversation ───────
-// (doit s'exécuter après que chat.js a défini addMsg)
 var _origAddMsg;
 document.addEventListener('DOMContentLoaded', () => {
   _origAddMsg = addMsg;
@@ -160,7 +191,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!conv.messages) conv.messages = [];
       conv.messages.push({ role, html, time: nowTime(), rowHtml: row.innerHTML });
       conv.history = [...chatHistory];
-      saveConvs();
+      saveConvToDB(conv);
     }
     return row;
   };
@@ -173,6 +204,6 @@ document.addEventListener('DOMContentLoaded', () => {
     return _origSend();
   };
 
-  // ─── Salutation au premier chargement ─────────────────
-  showGreeting();
+  // ─── Chargement des conversations + salutation ─────────
+  loadConvsFromDB().then(() => showGreeting());
 });

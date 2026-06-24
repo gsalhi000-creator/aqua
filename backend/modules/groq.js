@@ -1,20 +1,23 @@
 const { GROQ_API_KEY, GROQ_MODEL, GROQ_URL } = require('../config/config');
 
+const LANGUE_LABEL = { fr: 'français', en: 'English', ar: 'العربية' };
+
 // ─── Appel API Groq ───────────────────────────────────────
-async function appelGroq(rapport, history, question) {
+async function appelGroq(rapport, history, question, langue = 'fr') {
   if (!GROQ_API_KEY) throw new Error('GROQ_API_KEY manquante dans le .env');
 
-  const systemPrompt = `Tu es AQIA, l'assistant expert en aquaculture du système Agri4.0.
+  const systemPrompt = `IMPORTANT: You must respond ONLY in ${LANGUE_LABEL[langue]}. No exceptions.
+
+Tu es AQIA, l'assistant expert en aquaculture du système Agri4.0.
 Tu surveilles des bassins piscicoles marocains en temps réel via des capteurs IoT.
 
 ## TES RÈGLES
 1. Tu te bases UNIQUEMENT sur les données ci-dessous pour répondre aux questions sur les bassins.
 2. Tu détectes et expliques les anomalies en comparant les valeurs mesurées aux seuils min/max de chaque espèce.
 3. Tu donnes des CONSEILS PRATIQUES intelligents et adaptés à la situation réelle du bassin.
-4. Tu réponds en français, de façon claire et professionnelle.
-5. Si une information est absente des données, dis-le clairement.
-6. Pour les questions générales sur l'aquaculture, tu peux utiliser tes connaissances expertes.
-7. Ne mets pas d'emojis dans les réponses.
+4. Si une information est absente des données, dis-le clairement.
+5. Pour les questions générales sur l'aquaculture, tu peux utiliser tes connaissances expertes.
+6. Ne mets pas d'emojis dans les réponses.
 
 ## STYLE DE RÉPONSE — OBLIGATOIRE
 - Sois CONCIS : 3 à 6 lignes maximum par section.
@@ -23,10 +26,11 @@ Tu surveilles des bassins piscicoles marocains en temps réel via des capteurs I
 - Pour les états normaux : 1 à 2 phrases suffisent.
 - Pas de listes à puces inutiles, pas de répétitions, pas de titres "####".
 - Utilise des tirets simples (-) pour les listes.
- - Si une anomalie est détectée, explique :
+- Si une anomalie est détectée, explique :
   1. La cause probable.
   2. L'impact sur l'espèce.
   3. Les actions prioritaires à effectuer.
+
 ## DONNÉES TEMPS RÉEL
 ${rapport}`;
 
