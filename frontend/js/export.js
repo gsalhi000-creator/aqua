@@ -157,7 +157,7 @@ function updateExportPreview() {
     return;
   }
 
-  const fmt     = exportFormat.toUpperCase();
+  const fmt     = exportFormat === 'csv' ? 'CSV (ZIP)' : exportFormat.toUpperCase();
   const bassins = selected.length === 1 ? selected[0] : `${selected.length} bassins`;
   const periode = dateStart === dateEnd ? dateStart : `${dateStart} → ${dateEnd}`;
   preview.textContent = `Export ${fmt} · ${bassins} · ${periode}`;
@@ -202,11 +202,15 @@ async function doExport() {
     const url  = URL.createObjectURL(blob);
     const a    = document.createElement('a');
     a.href     = url;
-    a.download = `aqua4_export_${dateStart}.${exportFormat}`;
+
+    // CSV → ZIP (un fichier par paramètre), XLSX → .xlsx, JSON → .json
+    const ext = exportFormat === 'csv' ? 'zip' : exportFormat;
+    a.download = `aqua4_export_${dateStart}.${ext}`;
     a.click();
     URL.revokeObjectURL(url);
 
-    showToast('Export téléchargé !', 'success');
+    const label = exportFormat === 'csv' ? 'ZIP (CSV par paramètre)' : exportFormat.toUpperCase();
+    showToast(`Export ${label} téléchargé !`, 'success');
     closeExportModal();
 
   } catch (err) {

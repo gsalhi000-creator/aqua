@@ -28,7 +28,7 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 app.use('/api/chat',    chatRoute);
 app.use('/api/status',  statusRoute);
 app.use('/api/data',    dataRoute);
-app.use('/api/rapport', rapportRoute);
+
 app.use('/api/export',  exportRoute);
 app.use('/api/conversations', conversationsRouter);
 // ─── Démarrage ────────────────────────────────────────────
@@ -39,7 +39,7 @@ if (require.main === module) {
       console.log(`\n Agri4.0 — ${GROQ_MODEL} — http://localhost:${PORT}`);
       console.log(` Chat         : POST /api/chat`);
       console.log(` Status       : GET  /api/status`);
-      console.log(` Rapport      : GET  /api/rapport`);
+     
       console.log(` Export       : POST /api/export`);
       if (!GROQ_API_KEY) console.warn('  GROQ_API_KEY manquante dans le .env !');
     });
